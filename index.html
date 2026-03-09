@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word Tap Reader</title>
+  <style>
+    :root {
+      color-scheme: only light;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #fff;
+      color: #000;
+      font-family: Georgia, "Times New Roman", Times, serif;
+    }
+
+    .screen {
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    #setupScreen {
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      gap: 20px;
+    }
+
+    .panel {
+      width: min(720px, 100%);
+      border: 2px solid #000;
+      padding: 20px;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.4rem, 2vw, 2rem);
+    }
+
+    #groupList {
+      display: grid;
+      gap: 10px;
+      max-height: 50vh;
+      overflow: auto;
+      padding-right: 8px;
+    }
+
+    .group-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.15rem;
+      line-height: 1.2;
+    }
+
+    .group-option input {
+      width: 20px;
+      height: 20px;
+      margin: 0;
+      accent-color: #000;
+    }
+
+    .hint {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    button {
+      font: inherit;
+      color: #000;
+      background: #fff;
+      border: 2px solid #000;
+      padding: 10px 18px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #wordScreen {
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+
+    #word {
+      display: block;
+      width: 100%;
+      text-align: center;
+      line-height: 1;
+      padding: 3vh 2vw;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    #wordScreenControls {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 2;
+      display: flex;
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .panel {
+        padding: 16px;
+      }
+
+      .group-option {
+        font-size: 1.05rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main id="setupScreen" class="screen active" aria-label="Group selection screen">
+    <section class="panel">
+      <h1>Select Word Groups</h1>
+      <div id="groupList"></div>
+      <p class="hint">Choose one or more groups, then tap Start.</p>
+    </section>
+    <button id="startBtn" disabled>Start</button>
+  </main>
+
+  <main id="wordScreen" class="screen" aria-label="Word screen">
+    <div id="wordScreenControls">
+      <button id="backBtn" type="button" aria-label="Back to group selection">Back</button>
+    </div>
+    <span id="word" aria-live="polite"></span>
+  </main>
+
+  <script>
+    // Paste your JSON groups here.
+    const WORD_GROUPS = [
+      {
+        name: "Starter sight words",
+        words: ["a", "I", "the", "and", "to"]
+      }
+    ];
+
+    const setupScreen = document.getElementById("setupScreen");
+    const wordScreen = document.getElementById("wordScreen");
+    const groupList = document.getElementById("groupList");
+    const startBtn = document.getElementById("startBtn");
+    const backBtn = document.getElementById("backBtn");
+    const wordEl = document.getElementById("word");
+
+    let selectedWords = [];
+    let currentIndex = 0;
+
+    function sanitizeGroups(groups) {
+      if (!Array.isArray(groups)) {
+        return [];
+      }
+
+      return groups
+        .filter((g) => g && typeof g.name === "string" && Array.isArray(g.words))
+        .map((g) => ({
+          name: g.name.trim() || "Untitled group",
+          words: g.words
+            .filter((w) => typeof w === "string")
+            .map((w) => w.trim())
+            .filter(Boolean)
+        }))
+        .filter((g) => g.words.length > 0);
+    }
+
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function renderGroupSelector() {
+      const groups = sanitizeGroups(WORD_GROUPS);
+      groupList.innerHTML = "";
+
+      if (groups.length === 0) {
+        const msg = document.createElement("p");
+        msg.textContent = "No valid groups found. Paste your JSON into WORD_GROUPS in this file.";
+        groupList.appendChild(msg);
+        startBtn.disabled = true;
+        return;
+      }
+
+      groups.forEach((group, index) => {
+        const label = document.createElement("label");
+        label.className = "group-option";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = String(index);
+        checkbox.addEventListener("change", () => {
+          const anyChecked = groupList.querySelectorAll("input:checked").length > 0;
+          startBtn.disabled = !anyChecked;
+        });
+
+        const text = document.createElement("span");
+        text.textContent = `${group.name} (${group.words.length})`;
+
+        label.appendChild(checkbox);
+        label.appendChild(text);
+        groupList.appendChild(label);
+      });
+
+      startBtn.disabled = true;
+    }
+
+    function getSelectedWords() {
+      const groups = sanitizeGroups(WORD_GROUPS);
+      const checked = Array.from(groupList.querySelectorAll("input:checked"));
+
+      const words = checked.flatMap((checkbox) => {
+        const idx = Number(checkbox.value);
+        return groups[idx]?.words || [];
+      });
+
+      return shuffle([...words]);
+    }
+
+    function fitWord() {
+      const maxW = window.innerWidth * 0.96;
+      const maxH = window.innerHeight * 0.9;
+
+      let low = 12;
+      let high = Math.floor(Math.min(window.innerWidth * 0.85, window.innerHeight * 0.85));
+      let best = low;
+
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2);
+        wordEl.style.fontSize = `${mid}px`;
+
+        if (wordEl.scrollWidth <= maxW && wordEl.scrollHeight <= maxH) {
+          best = mid;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
+
+      wordEl.style.fontSize = `${best}px`;
+    }
+
+    function showCurrentWord() {
+      if (selectedWords.length === 0) {
+        wordEl.textContent = "";
+        return;
+      }
+
+      if (currentIndex >= selectedWords.length) {
+        selectedWords = shuffle([...selectedWords]);
+        currentIndex = 0;
+      }
+
+      wordEl.textContent = selectedWords[currentIndex];
+      fitWord();
+    }
+
+    function nextWord() {
+      if (selectedWords.length === 0) {
+        return;
+      }
+      currentIndex += 1;
+      showCurrentWord();
+    }
+
+    function startSession() {
+      selectedWords = getSelectedWords();
+      currentIndex = 0;
+
+      if (selectedWords.length === 0) {
+        return;
+      }
+
+      setupScreen.classList.remove("active");
+      wordScreen.classList.add("active");
+      showCurrentWord();
+    }
+
+    function goBack() {
+      wordScreen.classList.remove("active");
+      setupScreen.classList.add("active");
+    }
+
+    startBtn.addEventListener("click", startSession);
+    backBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      goBack();
+    });
+
+    wordScreen.addEventListener("click", nextWord);
+
+    window.addEventListener("resize", () => {
+      if (wordScreen.classList.contains("active")) {
+        fitWord();
+      }
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (!wordScreen.classList.contains("active")) {
+        return;
+      }
+
+      if (event.key === " " || event.key === "Enter" || event.key === "ArrowRight") {
+        event.preventDefault();
+        nextWord();
+      }
+    });
+
+    renderGroupSelector();
+  </script>
+</body>
+</html>

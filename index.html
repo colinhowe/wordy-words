@@ -1343,24 +1343,51 @@
       return shuffle([...words]);
     }
 
-    function calculateStaticFontSize() {
+    function getLongestWords(words) {
+      let maxLength = 0;
+      const longest = [];
+
+      words.forEach((word) => {
+        const length = [...word].length;
+        if (length > maxLength) {
+          maxLength = length;
+          longest.length = 0;
+          longest.push(word);
+        } else if (length === maxLength && !longest.includes(word)) {
+          longest.push(word);
+        }
+      });
+
+      return longest;
+    }
+
+    function calculateStaticFontSize(wordsForSizing) {
       const maxW = window.innerWidth * 0.96;
       const maxH = window.innerHeight * 0.92;
-      const sampleText = "mmmmmmmmmmmmmmm"; // 15 chars
 
       let low = 12;
       let high = Math.floor(Math.min(window.innerWidth, window.innerHeight) * 0.95);
       let best = low;
       const originalText = wordEl.textContent;
-      wordEl.textContent = sampleText;
+      const sizingWords = getLongestWords(wordsForSizing);
+
+      if (sizingWords.length === 0) {
+        return best;
+      }
 
       while (low <= high) {
         const mid = Math.floor((low + high) / 2);
         wordEl.style.fontSize = `${mid}px`;
-        const textW = wordEl.scrollWidth;
-        const textH = wordEl.scrollHeight;
+        let worstWidth = 0;
+        let worstHeight = 0;
 
-        if (textW <= maxW && textH <= maxH) {
+        sizingWords.forEach((word) => {
+          wordEl.textContent = word;
+          worstWidth = Math.max(worstWidth, wordEl.scrollWidth);
+          worstHeight = Math.max(worstHeight, wordEl.scrollHeight);
+        });
+
+        if (worstWidth <= maxW && worstHeight <= maxH) {
           best = mid;
           low = mid + 1;
         } else {
@@ -1373,7 +1400,7 @@
     }
 
     function applyStaticFontSize() {
-      staticFontSizePx = calculateStaticFontSize();
+      staticFontSizePx = calculateStaticFontSize(selectedWords);
       wordEl.style.fontSize = `${staticFontSizePx}px`;
     }
 

@@ -121,10 +121,18 @@
     #wordScreenControls {
       position: fixed;
       top: 12px;
+      left: 12px;
       right: 12px;
       z-index: 2;
       display: flex;
+      justify-content: space-between;
+      align-items: center;
       gap: 8px;
+    }
+
+    #wordCounter {
+      font-size: 0.95rem;
+      line-height: 1;
     }
 
     @media (max-width: 640px) {
@@ -150,6 +158,7 @@
 
   <main id="wordScreen" class="screen" aria-label="Word screen">
     <div id="wordScreenControls">
+      <div id="wordCounter" aria-live="polite"></div>
       <button id="backBtn" type="button" aria-label="Back to group selection">Back</button>
     </div>
     <span id="word" aria-live="polite"></span>
@@ -1266,6 +1275,7 @@
     const startBtn = document.getElementById("startBtn");
     const backBtn = document.getElementById("backBtn");
     const wordEl = document.getElementById("word");
+    const wordCounterEl = document.getElementById("wordCounter");
 
     let selectedWords = [];
     let currentIndex = 0;
@@ -1404,9 +1414,20 @@
       wordEl.style.fontSize = `${staticFontSizePx}px`;
     }
 
+    function updateWordCounter() {
+      if (selectedWords.length === 0) {
+        wordCounterEl.textContent = "";
+        return;
+      }
+
+      const currentWordNumber = Math.min(currentIndex + 1, selectedWords.length);
+      wordCounterEl.textContent = `${currentWordNumber} / ${selectedWords.length}`;
+    }
+
     function showCurrentWord() {
       if (selectedWords.length === 0) {
         wordEl.textContent = "";
+        updateWordCounter();
         return;
       }
 
@@ -1417,6 +1438,7 @@
 
       wordEl.textContent = selectedWords[currentIndex];
       wordEl.style.fontSize = `${staticFontSizePx}px`;
+      updateWordCounter();
     }
 
     function nextWord() {
@@ -1442,8 +1464,11 @@
     }
 
     function goBack() {
+      selectedWords = [];
+      currentIndex = 0;
       wordScreen.classList.remove("active");
       setupScreen.classList.add("active");
+      updateWordCounter();
     }
 
     startBtn.addEventListener("click", startSession);
